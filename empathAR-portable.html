@@ -929,21 +929,24 @@ function computeFaceScore(blendshapes, faceLm) {
   return { faceScore, jawActivity: jaw, angryScore, _smile: smile, _frown: mFrown, _brow: 0 };
 }
 
-function computeMovementScore(curLm, prevLm) {
+function computeMovementScore(curLm, prevLm, elapsed) {
   if (!prevLm) return 0.5;
   const keys = [0, 11, 12, 13, 14, 15, 16];
   let total = 0, n = 0;
+  // Clamp elapsed to a sane range: ignore first-frame spikes and unrealistically small gaps
+  const dt = Math.max(8, Math.min(elapsed || 33, 200));
   keys.forEach(i => {
     if (curLm[i] && prevLm[i]) {
       const dx = curLm[i].x - prevLm[i].x;
       const dy = curLm[i].y - prevLm[i].y;
-      total += Math.sqrt(dx*dx + dy*dy);
+      // Normalize to 33ms (30fps equivalent) so score is fps-independent
+      total += Math.sqrt(dx*dx + dy*dy) * (33 / dt);
       n++;
     }
   });
   const avg = n ? total / n : 0;
   // Linear ramp: still → 0.25, natural idle → ~0.40, animated → ~0.75, dancing → 1.0
-  // Threshold 0.04 = vigorous movement in normalised coords at ~30fps
+  // Threshold 0.04 = vigorous movement in normalised coords at 30fps equivalent
   return Math.min(0.25 + (avg / 0.04) * 0.75, 1.0);
 }
 
@@ -963,12 +966,12 @@ const SMOOTH_UP   = 0.04;  // slower to charge
 const SMOOTH_DOWN = 0.05;  // faster to drain
 const POS_ALPHA   = 0.18;  // drawing-position EMA — tighter to reduce overlay jitter
 
-function updateState(state, poseLm, faceBlends, faceLm) {
+function updateState(state, poseLm, faceBlends, faceLm, elapsed) {
   const { postureScore: rawPosture, crossedArms: rawCrossed } = computePostureScore(poseLm);
   const { faceScore: rawFace, jawActivity, angryScore: rawAngry,
           _smile, _frown, _brow } = computeFaceScore(faceBlends, faceLm);
   state._smile = _smile || 0; state._brow = _brow || 0;
-  const rawMovement = computeMovementScore(poseLm, state.prev);
+  const rawMovement = computeMovementScore(poseLm, state.prev, elapsed);
 
   state.posture     = state.posture     * 0.94 + rawPosture  * 0.06;
   state.face        = state.face        * 0.94 + rawFace     * 0.06;
@@ -1818,6 +1821,7 @@ function matchPosesToPersons(poses, map, now) {
 
 // ── Detection loop ────────────────────────────────────────────────────────────
 let lastVideoTime = -1;
+let lastFrameTime = performance.now();
 let detectedCount = 0;
 
 // ── Lighting compensation ─────────────────────────────────────────────────────
@@ -1872,7 +1876,9 @@ function detect() {
   if (cam.currentTime === lastVideoTime) return;
   lastVideoTime = cam.currentTime;
 
-  const now = performance.now();
+  const now     = performance.now();
+  const elapsed = now - lastFrameTime;
+  lastFrameTime = now;
   const map  = getVideoMapping();
 
   ctx.clearRect(0, 0, W, H);
@@ -1915,7 +1921,7 @@ function detect() {
     const state  = person.state;
     const blends  = faceBlendshapes[poseIdx] ? [faceBlendshapes[poseIdx]] : null;
     const faceLm0 = faceLandmarksList[poseIdx] || null;
-    updateState(state, poseLm, blends, faceLm0);
+    updateState(state, poseLm, blends, faceLm0, elapsed);
 
     // ── Smooth skeleton landmarks via per-joint EMA ──────────────────────────
     const LM_ALPHA = 0.18;
