@@ -1,3 +1,39 @@
+<!--
+  ┌─────────────────────────────────────────────────────────────────────────────┐
+  │  Content-Security-Policy requirements for empathAR-portable.html            │
+  │                                                                             │
+  │  When embedding this file in a platform (e.g. ARTEX), the host page or     │
+  │  server response MUST include a CSP header (or <meta http-equiv>) with      │
+  │  at minimum the following directives:                                       │
+  │                                                                             │
+  │    script-src  'self' 'wasm-unsafe-eval';                                  │
+  │      Required for: MediaPipe WASM compilation (wasm-unsafe-eval).           │
+  │      Without this, PoseLandmarker and FaceLandmarker will fail to init.    │
+  │                                                                             │
+  │    font-src    https://fonts.googleapis.com https://fonts.gstatic.com;     │
+  │      Required for: Orbitron + Space Mono loaded via Google Fonts <link>.   │
+  │      Without this, the HUD falls back to system monospace (visual only).   │
+  │                                                                             │
+  │    connect-src 'self';                                                      │
+  │      Required for: .task model files and wasm/ bundle, all served from     │
+  │      the same origin via /models/ and /vendor/ paths. No external fetches. │
+  │                                                                             │
+  │    worker-src  'self' blob:;                                                │
+  │      Required for: MediaPipe spawns Web Workers from blob: URLs for its    │
+  │      inference pipeline. Without blob:, detection will silently fail.      │
+  │                                                                             │
+  │  Full example header value:                                                 │
+  │    Content-Security-Policy:                                                 │
+  │      default-src 'none';                                                    │
+  │      script-src 'self' 'wasm-unsafe-eval';                                 │
+  │      style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;        │
+  │      font-src https://fonts.googleapis.com https://fonts.gstatic.com;      │
+  │      img-src 'self' data:;                                                  │
+  │      connect-src 'self';                                                    │
+  │      worker-src 'self' blob:;                                               │
+  │      media-src 'self';                                                      │
+  └─────────────────────────────────────────────────────────────────────────────┘
+-->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -818,7 +854,14 @@ function levelFor(pct) {
   return LEVELS.find(l => pct >= l.min) || LEVELS[LEVELS.length - 1];
 }
 
-// ── Resize ────────────────────────────────────────────────────────────────────
+// ╔══════════════════════════════════════════════════════════════════════════════╗
+// ║                              CORE LOGIC                                      ║
+// ║  Pure detection + state: no DOM writes, no canvas ops.                       ║
+// ║  Exception: getVideoMapping / lmToCanvas declared here because they are      ║
+// ║  called tightly inside the detect() loop; they live in DRAWING logically.   ║
+// ╚══════════════════════════════════════════════════════════════════════════════╝
+
+// ── Resize (DRAWING helper — declared here for proximity to the detect loop) ──
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   W = window.innerWidth; H = window.innerHeight;
@@ -830,7 +873,7 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// ── Video → canvas coordinate mapping ────────────────────────────────────────
+// ── Video → canvas coordinate mapping (DRAWING helper) ───────────────────────
 // MediaPipe normalizes to video dimensions; video is CSS object-fit:cover
 function getVideoMapping() {
   const vw = cam.videoWidth  || W;
@@ -1219,7 +1262,8 @@ function getCurrentMsg(state, battery, now) {
 }
 
 
-// ── Notification system ───────────────────────────────────────────────────────
+// ── Notification system (UI subsystem — declared here because updateToast is   ──
+// ── called directly from the detect() loop above; canonical home is UI section) ──
 const notifTab      = document.getElementById('notif-tab');
 const notifBadge    = document.getElementById('notif-badge');
 const notifOverlay  = document.getElementById('notif-overlay');
@@ -1380,6 +1424,12 @@ function updateToast(idx, state, battery, now) {
   personLastMsg[idx] = msg;
   addNotif(idx, msg, battery);
 }
+
+// ╔══════════════════════════════════════════════════════════════════════════════╗
+// ║                               DRAWING                                        ║
+// ║  Canvas operations only. Functions take state/coordinates as arguments;      ║
+// ║  they do not read from personStates or trackedPersons directly.              ║
+// ╚══════════════════════════════════════════════════════════════════════════════╝
 
 // ── Face label helpers ────────────────────────────────────────────────────────
 function lerpColor(a, b, t) {
@@ -2010,22 +2060,6 @@ function detect() {
   }
 }
 
-function updateStatus(n) {
-  if (!poseLandmarker) {
-    statusEl.textContent = 'Loading models…';
-    return;
-  }
-  if (!faceLandmarker) {
-    statusEl.textContent = n > 0
-      ? `${n} person detected · Loading face model…`
-      : 'Scanning… face model loading';
-    return;
-  }
-  statusEl.textContent = n > 0
-    ? `${n} person${n > 1 ? 's' : ''} detected`
-    : 'Scanning for people…';
-}
-
 // ── Model loading ─────────────────────────────────────────────────────────────
 async function loadModels() {
   setLoadProgress(5);
@@ -2072,11 +2106,34 @@ async function loadModels() {
   detect(); // Start loop
 }
 
+// ╔══════════════════════════════════════════════════════════════════════════════╗
+// ║                                  UI                                          ║
+// ║  DOM reads/writes, event listeners, camera setup.                            ║
+// ║  updateStatus + setLoadProgress moved here from detection/model sections.    ║
+// ╚══════════════════════════════════════════════════════════════════════════════╝
+
+// Updates HUD status text based on model load state and detected person count
+function updateStatus(n) {
+  if (!poseLandmarker) {
+    statusEl.textContent = 'Loading models…';
+    return;
+  }
+  if (!faceLandmarker) {
+    statusEl.textContent = n > 0
+      ? `${n} person detected · Loading face model…`
+      : 'Scanning… face model loading';
+    return;
+  }
+  statusEl.textContent = n > 0
+    ? `${n} person${n > 1 ? 's' : ''} detected`
+    : 'Scanning for people…';
+}
+
+// Updates the loading progress bar width (0–100)
 function setLoadProgress(pct) {
   loadBar.style.width = pct + '%';
 }
 
-// ── UI ────────────────────────────────────────────────────────────────────────
 skelBtn.addEventListener('click', () => {
   showSkeleton = !showSkeleton;
   skelBtn.textContent = showSkeleton ? 'Skeleton on' : 'Skeleton off';
