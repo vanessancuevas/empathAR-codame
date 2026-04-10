@@ -1,0 +1,2200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>EmpathAR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:        #030d12;
+      --surface:   #071820;
+      --accent:    #00d4b8;
+      --accent-lo: rgba(0,212,184,0.10);
+      --accent-bd: rgba(0,212,184,0.28);
+      --text:      #b8ede8;
+      --muted:     rgba(184,237,232,0.38);
+      --danger:    #f87171;
+      --font-d:    'Orbitron', monospace;
+      --font-m:    'Space Mono', monospace;
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      overflow: hidden;
+      width: 100vw;
+      height: 100dvh;
+      font-family: var(--font-m);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    /* Prevent any text from bleeding out of its container */
+    p, div, span, h1, h2, h3 {
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
+    #cam {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      object-fit: cover; z-index: 0;
+    }
+
+    #overlay {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      z-index: 1; pointer-events: none;
+    }
+
+    /* ── Corner-bracket mixin via outline gradient ── */
+    .bracketed {
+      position: relative;
+    }
+    .bracketed::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      background:
+        linear-gradient(var(--accent),var(--accent)) top left    / 14px 2px no-repeat,
+        linear-gradient(var(--accent),var(--accent)) top left    / 2px 14px no-repeat,
+        linear-gradient(var(--accent),var(--accent)) top right   / 14px 2px no-repeat,
+        linear-gradient(var(--accent),var(--accent)) top right   / 2px 14px no-repeat,
+        linear-gradient(var(--accent),var(--accent)) bottom left / 14px 2px no-repeat,
+        linear-gradient(var(--accent),var(--accent)) bottom left / 2px 14px no-repeat,
+        linear-gradient(var(--accent),var(--accent)) bottom right/ 14px 2px no-repeat,
+        linear-gradient(var(--accent),var(--accent)) bottom right/ 2px 14px no-repeat;
+      pointer-events: none;
+    }
+
+    /* ── Landing ── */
+    #landing {
+      position: fixed; inset: 0; z-index: 20;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Subtle grid texture */
+    #landing::after {
+      content: '';
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,212,184,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,184,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* Top system bar */
+    .sys-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--accent-bd);
+      flex-shrink: 0;
+      position: relative; z-index: 1;
+    }
+
+    .sys-bar-label {
+      font-family: var(--font-m);
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      color: var(--accent);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .sys-dots {
+      display: flex; gap: 6px; align-items: center;
+    }
+
+    .sys-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent-bd);
+    }
+    .sys-dot.on {
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+    }
+
+    /* Main content */
+    .landing-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(12px, 3vh, 32px);
+      padding: 16px 16px;
+      position: relative; z-index: 1;
+      width: 100%;
+      overflow-x: hidden;
+    }
+
+    /* Title panel */
+    .title-panel {
+      width: 100%;
+      max-width: 360px;
+      background: var(--accent-lo);
+      border: 1px solid var(--accent-bd);
+      padding: 20px 16px 16px;
+      text-align: center;
+    }
+
+    .title-eyebrow {
+      font-family: var(--font-m);
+      font-size: 0.6rem;
+      letter-spacing: 0.22em;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .title-eyebrow span { opacity: 0.5; margin: 0 6px; }
+
+    #landing h1 {
+      font-family: var(--font-d);
+      font-size: clamp(1.8rem, 10vw, 2.6rem);
+      font-weight: 900;
+      color: var(--accent);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      line-height: 1;
+      text-align: center;
+      text-shadow: 0 0 32px rgba(0,212,184,0.35);
+      margin-bottom: 6px;
+    }
+
+    .ar-accent {
+      color: #c8faf5;
+      text-shadow: 0 0 24px rgba(200,250,245,0.40);
+    }
+
+    .title-sub {
+      font-family: var(--font-m);
+      font-size: 0.62rem;
+      letter-spacing: 0.20em;
+      color: #00d4b8;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .title-desc {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      color: #c8faf5;
+      line-height: 1.7;
+    }
+
+    /* Feature panels row */
+    .feat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      width: 100%;
+      max-width: 360px;
+      min-width: 0;
+    }
+
+    .feat-panel {
+      background: var(--accent-lo);
+      border: 1px solid var(--accent-bd);
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .feat-id {
+      font-size: 0.5rem;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .feat-icon-char {
+      font-family: var(--font-d);
+      font-size: 1.1rem;
+      color: var(--accent);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .feat-label {
+      font-family: var(--font-m);
+      font-size: 0.52rem;
+      letter-spacing: 0.12em;
+      color: var(--text);
+      text-transform: uppercase;
+    }
+
+    /* CTA button */
+    #start-btn {
+      font-family: var(--font-m);
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--bg);
+      background: var(--accent);
+      border: 2px solid var(--accent);
+      padding: 14px 32px;
+      cursor: pointer;
+      width: 100%;
+      max-width: 360px;
+      margin-bottom: 10px;
+      border-radius: 0;
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    #start-btn:hover {
+      background: transparent;
+      color: var(--accent);
+      box-shadow: 0 0 18px rgba(0,212,184,0.35), inset 0 0 18px rgba(0,212,184,0.08);
+    }
+    #start-btn:active {
+      background: var(--accent-lo);
+      color: var(--accent);
+    }
+
+    #error-msg {
+      font-family: var(--font-m);
+      font-size: 0.65rem;
+      color: var(--danger);
+      letter-spacing: 0.06em;
+      min-height: 1em;
+      text-align: center;
+    }
+
+    /* Bottom info bar */
+    .sys-bar.bottom {
+      border-top: 1px solid var(--accent-bd);
+      border-bottom: none;
+      margin-top: auto;
+      padding: 8px 20px;
+    }
+
+    /* ── HUD (in-session) ── */
+    #hud {
+      position: fixed; inset: 0; z-index: 2;
+      pointer-events: none; display: none;
+    }
+    #hud.active { display: block; }
+
+    #loading-bar-wrap {
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 2px; background: rgba(0,212,184,0.1);
+    }
+    #loading-bar {
+      height: 100%; background: var(--accent);
+      width: 0%; transition: width 0.3s;
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    #status {
+      position: absolute;
+      bottom: 24px; left: 14px;
+      background: rgba(3,13,18,0.8);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--accent-bd);
+      padding: 5px 14px;
+      font-family: var(--font-m);
+      font-size: 0.6rem;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    #legend {
+      position: absolute;
+      top: 14px; left: 14px;
+      background: rgba(3,13,18,0.82);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--accent-bd);
+      padding: 10px 12px;
+      pointer-events: all;
+      max-width: min(320px, calc(100vw - 28px));
+      box-sizing: border-box;
+    }
+
+    .legend-title {
+      font-family: var(--font-m);
+      font-size: 0.75rem;
+      letter-spacing: 0.18em;
+      color: var(--accent);
+      margin-bottom: 7px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--accent-bd);
+    }
+
+    .legend-row {
+      display: flex; align-items: flex-start; gap: 7px;
+      margin-bottom: 8px;
+      font-family: var(--font-m);
+      font-size: 0.75rem;
+      color: var(--text);
+      letter-spacing: 0.06em;
+    }
+
+    .legend-dot {
+      width: 6px; height: 6px;
+      flex-shrink: 0;
+      margin-top: 3px;
+    }
+
+    .legend-desc {
+      font-size: 0.75rem;
+      color: #ffffff;
+      line-height: 1.5;
+      margin-top: 2px;
+      letter-spacing: 0.02em;
+      word-break: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .hud-btn {
+      background: rgba(3,13,18,0.82);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--accent-bd);
+      color: #c8faf5;
+      font-family: var(--font-m);
+      font-size: 0.58rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 6px 12px;
+      cursor: pointer;
+      pointer-events: all;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .hud-btn:hover, .hud-btn.on {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    #toggle-skeleton {
+      position: absolute; bottom: 24px; right: 14px;
+    }
+
+    /* ── Battery ── */
+    .battery-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    #battery-canvas {
+      display: block;
+      border-radius: 4px;
+    }
+
+    /* ── Toast notifications ── */
+    /* ── Legend accordion (mobile only) ── */
+    #legend-toggle {
+      display: none;
+    }
+    .mobile-break { display: none; }
+    @media (max-width: 768px) {
+      .mobile-break { display: block; }
+      .landing-body {
+        padding-top: 48px;
+        justify-content: flex-start;
+      }
+      .sys-bar { padding: 10px 12px; }
+
+      /* Keep Social Battery title always visible */
+      .legend-title {
+        margin-bottom: 4px;
+        border-bottom: none;
+        padding-bottom: 0;
+      }
+
+      /* Show All / Collapse toggle */
+      #legend-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        background: none;
+        border: none;
+        border-top: 1px solid var(--accent-bd);
+        cursor: pointer;
+        padding: 5px 0 0;
+        margin-top: 2px;
+        color: #c8faf5;
+        font-family: var(--font-m);
+        font-size: 0.625rem;
+        letter-spacing: 0.16em;
+      }
+      #legend-toggle-icon {
+        font-size: 0.65rem;
+        transition: transform 0.2s;
+        color: #c8faf5;
+      }
+      #legend {
+        max-width: min(180px, calc(100vw - 120px));
+      }
+      #legend.collapsed #legend-toggle-icon {
+        transform: rotate(-90deg);
+      }
+      #legend-rows {
+        overflow: hidden;
+        max-height: 600px;
+        transition: max-height 0.3s ease, opacity 0.25s ease;
+        opacity: 1;
+        margin-top: 8px;
+      }
+      #legend.collapsed #legend-rows {
+        max-height: 0;
+        opacity: 0;
+        margin-top: 0;
+      }
+
+      /* ── Notification/toast/legend font sizes (10px on mobile) ── */
+      #drawer-title,
+      #drawer-empty,
+      .drawer-item-label,
+      .drawer-item-msg,
+      .toast,
+      .toast-label,
+      .legend-title,
+      .legend-row,
+      .legend-desc { font-size: 0.625rem; }
+    }
+
+    /* ── Notification tab (top-right trigger) ── */
+    #notif-tab {
+      position: absolute;
+      top: 14px; right: 14px;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #notif-badge {
+      background: var(--accent);
+      color: var(--bg);
+      font-family: var(--font-m);
+      font-size: 0.44rem;
+      padding: 1px 5px;
+      min-width: 16px;
+      text-align: center;
+      display: none;
+    }
+    #notif-tab.has-items #notif-badge { display: inline-block; }
+
+    /* ── Drawer overlay ── */
+    #notif-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.55);
+      z-index: 49;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+    }
+    #notif-overlay.open { opacity: 1; pointer-events: all; }
+
+    /* ── Side notification drawer ── */
+    #notif-drawer {
+      position: fixed;
+      top: 0; right: 0; bottom: 0;
+      width: min(300px, 85vw);
+      z-index: 50;
+      background: rgba(3,13,18,0.97);
+      backdrop-filter: blur(16px);
+      border-left: 1px solid var(--accent-bd);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.32s cubic-bezier(0.22,1,0.36,1);
+      pointer-events: all;
+    }
+    #notif-drawer.open { transform: translateX(0); }
+
+    #drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--accent-bd);
+      flex-shrink: 0;
+    }
+    #drawer-title {
+      font-family: var(--font-m);
+      font-size: 0.75rem;
+      letter-spacing: 0.2em;
+      color: var(--accent);
+    }
+    #drawer-close {
+      background: none; border: none;
+      color: var(--muted); font-size: 1rem;
+      cursor: pointer; padding: 0; line-height: 1;
+      font-family: monospace;
+    }
+    #drawer-close:hover { color: var(--accent); }
+
+    #drawer-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 0 16px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--accent-bd) transparent;
+    }
+    #drawer-empty {
+      padding: 40px 16px;
+      font-family: var(--font-m);
+      font-size: 0.75rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-align: center;
+    }
+
+    .drawer-item {
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(0,212,184,0.07);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .drawer-item-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .drawer-item-label {
+      font-family: var(--font-m);
+      font-size: 0.75rem;
+      letter-spacing: 0.16em;
+    }
+    .drawer-item-close {
+      background: none; border: none;
+      color: var(--muted); font-size: 0.7rem;
+      cursor: pointer; padding: 0;
+      font-family: monospace; line-height: 1; flex-shrink: 0;
+    }
+    .drawer-item-close:hover { color: var(--accent); }
+    .drawer-item-time {
+      font-family: var(--font-m);
+      font-size: 0.60rem;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+    .drawer-item-msg {
+      font-family: var(--font-m);
+      font-size: 0.75rem;
+      color: var(--text);
+      line-height: 1.55;
+      letter-spacing: 0.03em;
+    }
+
+    /* ── Active toast popups (bottom-right) ── */
+    #toast-container {
+      position: fixed;
+      bottom: 76px; right: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-end;
+      pointer-events: none;
+      max-width: min(320px, calc(100vw - 16px));
+    }
+
+    .toast {
+      background: rgba(3,13,18,0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--accent-bd);
+      border-left: 3px solid var(--accent);
+      border-right: none;
+      padding: 9px 12px 9px 12px;
+      font-family: var(--font-m);
+      font-size: 0.75rem;
+      line-height: 1.5;
+      color: var(--text);
+      letter-spacing: 0.03em;
+      width: 100%;
+      pointer-events: all;
+      transform: translateX(105%);
+      opacity: 0;
+      transition: transform 0.35s cubic-bezier(0.22,1,0.36,1), opacity 0.3s ease;
+      touch-action: pan-x;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .toast.in  { transform: translateX(0); opacity: 1; }
+    .toast.out {
+      transform: translateX(105%); opacity: 0;
+      transition: transform 0.22s ease-in, opacity 0.18s ease-in;
+    }
+    .toast-header {
+      display: flex; align-items: center;
+      justify-content: space-between;
+      margin-bottom: 3px; gap: 8px;
+    }
+    .toast-label {
+      font-size: 0.75rem; letter-spacing: 0.16em;
+    }
+    .toast-close {
+      background: none; border: none;
+      color: var(--muted); font-size: 0.72rem;
+      line-height: 1; cursor: pointer;
+      padding: 0 0 0 4px; flex-shrink: 0;
+      font-family: monospace;
+    }
+    .toast-close:hover { color: var(--accent); }
+  </style>
+</head>
+<body>
+
+<video id="cam" autoplay playsinline muted></video>
+<canvas id="overlay"></canvas>
+
+<div id="hud">
+  <div id="loading-bar-wrap"><div id="loading-bar"></div></div>
+  <div id="status">Loading models…</div>
+  <div id="legend" class="collapsed">
+    <div class="legend-title">Social Battery</div>
+    <button id="legend-toggle">
+      <span id="legend-toggle-text">Show all</span>
+      <span id="legend-toggle-icon">▾</span>
+    </button>
+    <div id="legend-rows">
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#6ee7b7"></div>
+        <div><strong style="color:#6ee7b7">Energized</strong> — Expand &amp; Open Up<div class="legend-desc">They're fully charged. Go deeper, share more, and let the conversation flow freely.</div></div>
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#fbbf24"></div>
+        <div><strong style="color:#fbbf24">Engaged</strong> — Keep It Light<div class="legend-desc">Focused but not overflowing. Avoid heavy topics and keep things flowing naturally.</div></div>
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#60a5fa"></div>
+        <div><strong style="color:#60a5fa">Present</strong> — Stay &amp; Connect<div class="legend-desc">Engaged and available. Match their energy, stay curious, and build on the moment.</div></div>
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#a78bfa"></div>
+        <div><strong style="color:#a78bfa">Fading</strong> — Wind Down &amp; Close<div class="legend-desc">Energy is dipping. Start wrapping up, ease off, and offer natural pauses to breathe.</div></div>
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#f97316"></div>
+        <div><strong style="color:#f97316">Needs Space</strong> — Give Space<div class="legend-desc">They've hit their limit. Step back, reduce pressure, and let them reset without guilt.</div></div>
+      </div>
+    </div>
+  </div>
+  <!-- Notification tab -->
+  <button id="notif-tab" class="hud-btn">Tips <span id="notif-badge">0</span></button>
+
+  <!-- Drawer backdrop -->
+  <div id="notif-overlay"></div>
+
+  <!-- Side drawer -->
+  <div id="notif-drawer">
+    <div id="drawer-header">
+      <span id="drawer-title">Tips Feed</span>
+      <button id="drawer-close">✕</button>
+    </div>
+    <div id="drawer-list">
+      <div id="drawer-empty">No tips yet</div>
+    </div>
+  </div>
+
+  <!-- Active toast popups -->
+  <div id="toast-container"></div>
+
+  <button id="toggle-skeleton" class="hud-btn">Skeleton off</button>
+</div>
+
+<div id="landing">
+  <!-- Top system bar -->
+  <div class="sys-bar">
+    <span class="sys-bar-label">Empath<span style="color:#c8faf5">AR</span> <span style="color:#00d4b8">// v1.0</span></span>
+    <div style="flex:1"></div>
+    <a href="/about" style="font-family:var(--font-m);font-size:0.72rem;letter-spacing:0.12em;color:#030d12;background:#00d4b8;text-decoration:none;padding:3px 8px;line-height:1;display:inline-block;margin-right:8px;">About</a>
+    <a href="/roadmap" style="font-family:var(--font-m);font-size:0.72rem;letter-spacing:0.12em;color:#030d12;background:#00d4b8;text-decoration:none;padding:3px 8px;line-height:1;display:inline-block;">Roadmap</a>
+  </div>
+
+  <!-- Main content -->
+  <div class="landing-body">
+
+    <!-- Chrome note -->
+    <p style="text-align:center;font-family:'Space Mono',monospace;font-size:0.72rem;color:#c8faf5;letter-spacing:0.10em;margin:0;">Best experience on Chrome or Android, which enables focus lock for smoother tracking.</p>
+
+    <!-- Battery -->
+    <div class="battery-wrap">
+      <canvas id="battery-canvas" width="160" height="120"></canvas>
+    </div>
+
+    <div class="title-panel bracketed">
+      <div class="title-eyebrow">Ever wanted to read the room?</div>
+      <h1>Empath<span class="ar-accent">AR</span></h1>
+      <div class="title-sub">Real-time emotional body language</div>
+      <div class="title-desc">Point your camera at someone. Body language signals are read in real time and rendered as an AR social battery overlay.</div>
+    </div>
+
+    <div class="feat-row">
+      <div class="feat-panel bracketed">
+        <span class="feat-icon-char">⬡</span>
+        <div class="feat-label">Posture</div>
+      </div>
+      <div class="feat-panel bracketed">
+        <span class="feat-icon-char">◈</span>
+        <div class="feat-label">Expression</div>
+      </div>
+      <div class="feat-panel bracketed">
+        <span class="feat-icon-char">▣</span>
+        <div class="feat-label">Movement</div>
+      </div>
+    </div>
+
+    <button id="start-btn">[ Initialize Scan ]</button>
+    <p id="error-msg"></p>
+  </div>
+
+  <!-- Bottom system bar -->
+  <div class="sys-bar bottom">
+    <span class="sys-bar-label">Camera required <br class="mobile-break"><span style="color:#c8faf5">// MediaPipe + WebGL</span></span>
+    <span class="sys-bar-label" style="color:#c8faf5;white-space:nowrap">SECURE</span>
+  </div>
+</div>
+
+<script type="module">
+import { PoseLandmarker, FaceLandmarker, FilesetResolver }
+  from '/vendor/vision_bundle.mjs';
+
+// ── Elements ─────────────────────────────────────────────────────────────────
+const cam       = document.getElementById('cam');
+const canvas    = document.getElementById('overlay');
+const ctx       = canvas.getContext('2d');
+
+// ── Offscreen canvas for lighting compensation ────────────────────────────────
+const lightCanvas = document.createElement('canvas');
+const lightCtx    = lightCanvas.getContext('2d', { willReadFrequently: true });
+const landing   = document.getElementById('landing');
+const hud       = document.getElementById('hud');
+const statusEl  = document.getElementById('status');
+const loadBar   = document.getElementById('loading-bar');
+const errEl     = document.getElementById('error-msg');
+const skelBtn   = document.getElementById('toggle-skeleton');
+
+// ── Config ────────────────────────────────────────────────────────────────────
+let W = window.innerWidth, H = window.innerHeight;
+let showSkeleton = false;
+let poseLandmarker = null, faceLandmarker = null;
+let modelsReady = 0;
+
+// Per-person smoothed state (keyed by detection index)
+const personStates = {};
+
+// Persistent person identity tracking
+const trackedPersons = []; // { id, centroid:{x,y}, state, lastSeen }
+let nextPersonId = 1;
+const MATCH_DIST = 300; // canvas-px radius to re-identify a returning person
+
+// Battery level → visual config
+const LEVELS = [
+  { min: 0.80, color: '#6ee7b7', glow: '#34d399', label: '✦ Energized',   action: 'Expand & Open Up'  },
+  { min: 0.60, color: '#fbbf24', glow: '#f59e0b', label: '◐ Engaged',     action: 'Keep It Light'     },
+  { min: 0.40, color: '#60a5fa', glow: '#3b82f6', label: '● Present',     action: 'Stay & Connect'    },
+  { min: 0.20, color: '#a78bfa', glow: '#7c3aed', label: '○ Fading',      action: 'Wind Down & Close' },
+  { min: 0.00, color: '#f97316', glow: '#ea580c', label: '↓ Needs Space', action: 'Give Space'        },
+];
+
+function levelFor(pct) {
+  return LEVELS.find(l => pct >= l.min) || LEVELS[LEVELS.length - 1];
+}
+
+// ── Resize ────────────────────────────────────────────────────────────────────
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W; canvas.height = H;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── Video → canvas coordinate mapping ────────────────────────────────────────
+// MediaPipe normalizes to video dimensions; video is CSS object-fit:cover
+function getVideoMapping() {
+  const vw = cam.videoWidth  || W;
+  const vh = cam.videoHeight || H;
+  const vAspect = vw / vh;
+  const cAspect = W / H;
+  let scaleX, scaleY, offX = 0, offY = 0;
+  if (vAspect > cAspect) {
+    scaleY = H; scaleX = H * vAspect;
+    offX = (W - scaleX) / 2;
+  } else {
+    scaleX = W; scaleY = W / vAspect;
+    offY = (H - scaleY) / 2;
+  }
+  return { scaleX, scaleY, offX, offY };
+}
+
+function lmToCanvas(lm, map) {
+  return { x: lm.x * map.scaleX + map.offX, y: lm.y * map.scaleY + map.offY };
+}
+
+// ── Signal computation ────────────────────────────────────────────────────────
+
+function computePostureScore(lm) {
+  const shoulderW  = Math.abs(lm[11].x - lm[12].x) + 0.001;
+  const wristSpread = Math.abs(lm[15].x - lm[16].x);
+  const openness   = Math.min(wristSpread / (shoulderW * 1.6), 1.0);
+
+  // Uprightness: head well above shoulders
+  const noseY     = lm[0].y;
+  const shoulderY = (lm[11].y + lm[12].y) / 2;
+  const hipY      = (lm[23].y + lm[24].y) / 2;
+  const bodyH     = Math.abs(hipY - noseY) + 0.001;
+  const headLift  = Math.min(Math.abs(shoulderY - noseY) / (bodyH * 0.38), 1.0);
+
+  // Shoulder tension: high shoulders = tense
+  const earMidY = (lm[7].y + lm[8].y) / 2;
+  const shoulderTension = Math.max(0, 1 - Math.abs(earMidY - shoulderY) / (bodyH * 0.18));
+  const relaxedScore = 1 - shoulderTension;
+
+  // Crossed arms: wrists close together AND at torso height
+  const wristMidY   = (lm[15].y + lm[16].y) / 2;
+  const wristInTorso = wristMidY > shoulderY && wristMidY < hipY;
+  const crossedArms  = (wristSpread < shoulderW * 0.45 && wristInTorso) ? 1.0 : 0.0;
+
+  const postureScore = openness * 0.45 + headLift * 0.35 + relaxedScore * 0.20;
+  return { postureScore, crossedArms };
+}
+
+// Geometric frown: mouth corners below nose tip (immune to lip-pout shifting the reference)
+function computeGeoFrown(faceLm) {
+  if (!faceLm || faceLm.length < 400) return 0;
+  const faceHeight = Math.abs(faceLm[152].y - faceLm[10].y);
+  if (faceHeight < 0.01) return 0;
+  // Use nose tip (lm 4) as stable reference — unaffected by mouth movement
+  const noseTipY   = faceLm[4].y;
+  const upperLipY  = faceLm[0].y;  // top of upper lip — neutral corner baseline
+  const neutralY   = upperLipY + (noseTipY - upperLipY) * 0.10; // slightly below upper lip
+  const leftDrop   = faceLm[61].y  - neutralY;
+  const rightDrop  = faceLm[291].y - neutralY;
+  const avgDrop    = (leftDrop + rightDrop) / 2;
+  // Dead zone: ignore small resting deviations, only register intentional frowns
+  const normalized = avgDrop / faceHeight;
+  return Math.max(0, Math.min(1, (normalized - 0.04) * 7));
+}
+
+// Returns { faceScore, jawActivity, angryScore }
+function computeFaceScore(blendshapes, faceLm) {
+  if (!blendshapes || !blendshapes[0]) return { faceScore: 0.5, jawActivity: 0, angryScore: 0 };
+  const bs = {};
+  blendshapes[0].categories.forEach(c => { bs[c.categoryName] = c.score; });
+
+  const rawSmile = ((bs.mouthSmileLeft  || 0) + (bs.mouthSmileRight  || 0)) / 2;
+  const rawFrown = ((bs.mouthFrownLeft  || 0) + (bs.mouthFrownRight  || 0)) / 2;
+  // browDown is reliable for furrowed-brow frowns where mouthFrown blendshapes are weak
+  const rawBrow  = ((bs.browDownLeft    || 0) + (bs.browDownRight    || 0)) / 2;
+  const jaw      =   bs.jawOpen         || 0;
+
+  const smile      = Math.min(rawSmile * 4.0, 1);
+  const blendFrown = Math.min(Math.max(rawFrown * 8.0, rawBrow * 2.5), 1);
+  const geoFrown   = computeGeoFrown(faceLm);
+  // Take whichever signal is strongest
+  const mFrown     = Math.min(Math.max(blendFrown, geoFrown), 1);
+
+  // Suppress frown when smiling — physically can't be angry while genuinely smiling
+  const netFrown   = Math.max(0, mFrown - smile * 0.9);
+  const angryScore = netFrown;
+
+  // Smile is the primary positive driver; netFrown pulls down only when smile is absent
+  const faceScore = Math.max(0, Math.min(1,
+    0.45
+    + smile    * 0.55
+    - netFrown * 0.45
+  ));
+
+  return { faceScore, jawActivity: jaw, angryScore, _smile: smile, _frown: mFrown, _brow: 0 };
+}
+
+function computeMovementScore(curLm, prevLm) {
+  if (!prevLm) return 0.5;
+  const keys = [0, 11, 12, 13, 14, 15, 16];
+  let total = 0, n = 0;
+  keys.forEach(i => {
+    if (curLm[i] && prevLm[i]) {
+      const dx = curLm[i].x - prevLm[i].x;
+      const dy = curLm[i].y - prevLm[i].y;
+      total += Math.sqrt(dx*dx + dy*dy);
+      n++;
+    }
+  });
+  const avg = n ? total / n : 0;
+  // Linear ramp: still → 0.25, natural idle → ~0.40, animated → ~0.75, dancing → 1.0
+  // Threshold 0.04 = vigorous movement in normalised coords at ~30fps
+  return Math.min(0.25 + (avg / 0.04) * 0.75, 1.0);
+}
+
+function getOrCreateState(idx) {
+  if (!personStates[idx]) {
+    personStates[idx] = {
+      battery: 0.65, posture: 0.55, face: 0.55, movement: 0.55,
+      jawActivity: 0, angryScore: 0,
+      isTalking: false, isAngry: false,
+      prev: null, msgTimer: 0, currentMsg: null,
+    };
+  }
+  return personStates[idx];
+}
+
+const SMOOTH_UP   = 0.04;  // slower to charge
+const SMOOTH_DOWN = 0.05;  // faster to drain
+const POS_ALPHA   = 0.18;  // drawing-position EMA — tighter to reduce overlay jitter
+
+function updateState(state, poseLm, faceBlends, faceLm) {
+  const { postureScore: rawPosture, crossedArms: rawCrossed } = computePostureScore(poseLm);
+  const { faceScore: rawFace, jawActivity, angryScore: rawAngry,
+          _smile, _frown, _brow } = computeFaceScore(faceBlends, faceLm);
+  state._smile = _smile || 0; state._brow = _brow || 0;
+  const rawMovement = computeMovementScore(poseLm, state.prev);
+
+  state.posture     = state.posture     * 0.94 + rawPosture  * 0.06;
+  state.face        = state.face        * 0.94 + rawFace     * 0.06;
+  state.movement    = state.movement    * 0.92 + rawMovement * 0.08;
+  // Crossed arms: slow to build, slow to release (sustained posture signal)
+  state.crossedArms = (state.crossedArms || 0) * 0.95 + rawCrossed  * 0.05;
+
+  // Jaw: moderate smoothing to avoid jitter
+  state.jawActivity = state.jawActivity * 0.85 + jawActivity * 0.15;
+  // Anger/frown: smooth heavily to prevent jitter
+  state.angryScore  = state.angryScore  * 0.92 + rawAngry    * 0.08;
+
+  // Smooth the raw frown reading before it drives triggers
+  state._frown = (state._frown || 0) * 0.88 + (_frown || 0) * 0.12;
+
+  // ── Battery formula ──────────────────────────────────────────────────────
+  let raw = state.posture * 0.20 + state.face * 0.32 + state.movement * 0.28;
+
+  // Smile is a direct battery lift — always positive, no way to reduce it
+  raw += state._smile * 0.22;
+
+  // Frantic / dancing → Energized bonus
+  if (state.movement > 0.60) raw += (state.movement - 0.60) * 0.50;
+
+  // Talking drain (reduced if smiling — engaged conversation is fine)
+  const talkDrain = state.jawActivity * Math.max(0.2, 1 - state._smile * 1.2);
+  raw -= talkDrain * 0.28;
+
+  // Individual signals: mild drain on their own
+  raw -= state.angryScore * 0.12;
+  raw -= state.crossedArms * 0.10;
+
+  // Needs Space: requires BOTH crossed arms AND frown together → strong pull toward floor
+  const needsSpaceDrive = state.angryScore * state.crossedArms * 16;
+  if (needsSpaceDrive > 0.18) {
+    const pull = Math.min((needsSpaceDrive - 0.18) / 0.32, 1.0);
+    raw = raw * (1 - pull * 0.88) + 0.04 * (pull * 0.88);
+  }
+
+  raw = Math.min(Math.max(raw, 0), 1.0);
+  // Asymmetric smoothing: drain snappy, charge gradual
+  const s = raw < state.battery ? SMOOTH_DOWN : SMOOTH_UP;
+  state.battery   = state.battery * (1 - s) + raw * s;
+
+  const nowMs = performance.now();
+
+  // ── Clap detection → Present (clap alone) or Energized (clap + smile) ──
+  // Use wrist landmarks 15 (left) + 16 (right) — same points shown on skeleton
+  if (poseLm[15] && poseLm[16]) {
+    const dx = poseLm[15].x - poseLm[16].x;
+    const dy = poseLm[15].y - poseLm[16].y;
+    const wristDist = Math.sqrt(dx*dx + dy*dy);
+    const prevDist  = state.prevWristDist ?? 1;
+    if (wristDist < 0.20 && prevDist >= 0.20) {
+      state.clapTimes = (state.clapTimes || []).filter(t => nowMs - t < 3000);
+      state.clapTimes.push(nowMs);
+      if (state.clapTimes.length >= 2) {
+        const isSmiling = (state._smile || 0) > 0.35;
+        state.battery        = isSmiling ? 1.0 : Math.max(state.battery, 0.50);
+        state.clapBoostUntil = nowMs + 3000;
+        state.frownStart     = null;
+        state.clapTimes      = [];
+      }
+    }
+    state.prevWristDist = wristDist;
+  }
+
+  const clapBoosted = state.clapBoostUntil && nowMs < state.clapBoostUntil;
+
+  // ── Sustained frown → Fading (3s), then Needs Space (10s) ──
+  if (!clapBoosted) {
+    if (state._frown > 0.20) {
+      if (!state.frownStart) state.frownStart = nowMs;
+      const frownDur = nowMs - state.frownStart;
+      if (frownDur >= 10000) {
+        state.battery = Math.min(state.battery, 0.10);
+      } else if (frownDur >= 3000) {
+        state.battery = Math.min(state.battery, 0.35);
+      }
+    } else {
+      state.frownStart = null;
+    }
+  }
+
+  // ── Yawning → Fading (wide jaw sustained > 1.5s, distinguishable from talking) ──
+  if (!clapBoosted && state.jawActivity > 0.60) {
+    if (!state.yawnStart) state.yawnStart = nowMs;
+    if (nowMs - state.yawnStart >= 1500) {
+      state.battery = Math.min(state.battery, 0.35);
+    }
+  } else {
+    state.yawnStart = null;
+  }
+
+  // ── Head prop (hand near face, sustained > 2s) → Fading ──
+  // Use wrists + fingertip landmarks (pinky 17/18, index 19/20) — fingertips are closest to face
+  // Face anchors: nose (0) + ears (7, 8)
+  const faceAnchors = [0, 7, 8].map(i => poseLm[i]).filter(Boolean);
+  if (!clapBoosted && faceAnchors.length > 0) {
+    const handNear = [15, 16, 17, 18, 19, 20].some(i => {
+      const w = poseLm[i];
+      if (!w) return false;
+      return faceAnchors.some(anchor => {
+        const dx = w.x - anchor.x, dy = w.y - anchor.y;
+        return Math.sqrt(dx*dx + dy*dy) < 0.32;
+      });
+    });
+    if (handNear) {
+      if (!state.headPropStart) state.headPropStart = nowMs;
+      if (nowMs - state.headPropStart >= 2000) {
+        state.battery = Math.min(state.battery, 0.35);
+      }
+    } else {
+      state.headPropStart = null;
+    }
+  }
+
+  state.isTalking  = state.jawActivity  > 0.22;
+  state.isAngry    = needsSpaceDrive    > 0.18;
+  state.prev       = poseLm.map(l => ({ ...l }));
+  return state;
+}
+
+// ── Commentary messages ───────────────────────────────────────────────────────
+// Each level has two sets: talking (they're speaking) vs quiet (they're not)
+const MESSAGES = {
+  energized: {
+    talking: [
+      "They're lit up — ask: 'What's fueling this for you?'",
+      "Go deeper: 'How did you get into that?'",
+      "Keep it going: 'What's the most exciting part?'",
+      "Ask: 'Who else should I talk to about this?'",
+    ],
+    quiet: [
+      "They're glowing — tell them you notice it",
+      "Great energy right now — match it and build on it",
+      "Ask: 'What's been making you happy lately?'",
+      "Tell them something you genuinely admire about them",
+    ],
+  },
+  present: {
+    talking: [
+      "They're engaged — ask: 'What do you think the next step is?'",
+      "Build on it: 'That's interesting — tell me more'",
+      "Try: 'How long have you been thinking about this?'",
+      "Ask: 'What would you do differently if you could?'",
+    ],
+    quiet: [
+      "Ask them something they've been curious about",
+      "Try: 'What's something you've been looking forward to?'",
+      "Invite their opinion: 'What's your take on this?'",
+      "Share something and ask what they think",
+    ],
+  },
+  engaged: {
+    talking: [
+      "Keep it alive: 'What's the hardest part of that?'",
+      "Ask: 'What got you started on this?'",
+      "Try: 'Is there anyone who changed how you see this?'",
+      "Go personal: 'How does that connect to you?'",
+    ],
+    quiet: [
+      "Try a compliment — notice something specific about them",
+      "Ask: 'What's been on your mind lately?'",
+      "Open it up: 'What are you working on these days?'",
+      "Acknowledge something they did or said well recently",
+    ],
+  },
+  fading: {
+    talking: [
+      "Shift gears: 'What's something totally different you love?'",
+      "Try: 'Forget work for a sec — what excites you right now?'",
+      "Ask about something light: 'Any good recommendations lately?'",
+      "Try: 'What's been a highlight for you this week?'",
+    ],
+    quiet: [
+      "Notice their style or vibe — say it out loud",
+      "Try: 'What's been the best part of your week?'",
+      "A genuine compliment right now could shift everything",
+      "Ask: 'What are you looking forward to?'",
+      "Try: 'You seem thoughtful — what's on your mind?'",
+    ],
+  },
+  needsSpace: {
+    talking: [
+      "They're running low — ease the pace a little",
+      "Slow it down: 'No rush, take your time'",
+      "Ask something simple: 'What would make today better?'",
+      "Try: 'Want to just chill for a bit?'",
+    ],
+    quiet: [
+      "They may not be looking up — give them a moment",
+      "Let the silence be okay — not every gap needs filling",
+      "Try softly: 'No rush, I'm here whenever'",
+      "A gentle check-in: 'You seem a bit low — all good?'",
+      "Ease up — presence over words right now",
+    ],
+  },
+  angry: {
+    talking: [
+      "Let them vent — don't interrupt, just listen",
+      "Acknowledge it: 'That sounds really frustrating'",
+      "Try: 'I hear you — what would help most right now?'",
+      "Validate before solving: 'That makes total sense'",
+    ],
+    quiet: [
+      "They seem tense — try: 'Everything ok?'",
+      "A warm compliment might soften the moment",
+      "Gently: 'You seem a bit off — want to talk about it?'",
+      "Give them room — don't push, just be present",
+    ],
+  },
+  dancing: {
+    talking: [
+      "They're on fire — keep hyping them up",
+      "Ask: 'Where does this energy come from?'",
+      "Match it: 'I love this — tell me everything'",
+    ],
+    quiet: [
+      "They're in their element — celebrate with them",
+      "Match this energy — this is a great moment",
+      "Say something — they'll love the hype right now",
+    ],
+  },
+};
+
+function pickMsg(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+function getCurrentMsg(state, battery, now) {
+  const INTERVAL = 6000;
+  if (!state.msgTimer || now - state.msgTimer > INTERVAL) {
+    state.msgTimer = now;
+    const t = state.isTalking ? 'talking' : 'quiet';
+    let bucket;
+    if      (state.isAngry)                          bucket = MESSAGES.angry;
+    else if (state.movement > 0.78 && battery > 0.65) bucket = MESSAGES.dancing;
+    else if (battery >= 0.80) bucket = MESSAGES.energized;
+    else if (battery >= 0.60) bucket = MESSAGES.present;
+    else if (battery >= 0.40) bucket = MESSAGES.engaged;
+    else if (battery >= 0.20) bucket = MESSAGES.fading;
+    else                      bucket = MESSAGES.needsSpace;
+    state.currentMsg = pickMsg(bucket[t]);
+  }
+  return state.currentMsg;
+}
+
+
+// ── Notification system ───────────────────────────────────────────────────────
+const notifTab      = document.getElementById('notif-tab');
+const notifBadge    = document.getElementById('notif-badge');
+const notifOverlay  = document.getElementById('notif-overlay');
+const notifDrawer   = document.getElementById('notif-drawer');
+const drawerList    = document.getElementById('drawer-list');
+const drawerEmpty   = document.getElementById('drawer-empty');
+const toastContainer = document.getElementById('toast-container');
+
+// Full history: id → { id, idx, pLabel, lLabel, color, msg, drawerEl, toastEl }
+const notifHistory  = new Map();
+let   notifIdSeq    = 0;
+
+// Per-person: last msg shown (to avoid spam) + active item ids
+const personLastMsg = {};
+const personIds     = {};  // idx → Set<id>
+
+function levelKey(battery) {
+  if (battery >= 0.80) return 'Energized';
+  if (battery >= 0.60) return 'Present';
+  if (battery >= 0.40) return 'Engaged';
+  if (battery >= 0.20) return 'Fading';
+  return 'Needs Space';
+}
+
+function updateBadge() {
+  const n = notifHistory.size;
+  notifBadge.textContent = n;
+  notifTab.classList.toggle('has-items', n > 0);
+}
+
+function formatAge(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60)  return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  return `${Math.floor(s / 3600)}h ago`;
+}
+setInterval(() => {
+  document.querySelectorAll('.drawer-item-time[data-ts]').forEach(el => {
+    el.textContent = formatAge(+el.dataset.ts);
+  });
+}, 30000);
+
+function openDrawer()  {
+  notifDrawer.classList.add('open'); notifOverlay.classList.add('open');
+  // Dismiss all active toasts — feed is now visible
+  for (const entry of notifHistory.values()) dismissToast(entry);
+}
+function closeDrawer() { notifDrawer.classList.remove('open'); notifOverlay.classList.remove('open'); }
+
+notifTab.addEventListener('click', openDrawer);
+notifOverlay.addEventListener('click', closeDrawer);
+document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+
+// Dismiss from drawer (removes from history + toast if still showing)
+function removeById(id) {
+  const entry = notifHistory.get(id);
+  if (!entry) return;
+  notifHistory.delete(id);
+  // Remove from person tracking
+  if (personIds[entry.idx]) personIds[entry.idx].delete(id);
+  // Remove drawer item
+  if (entry.drawerEl) entry.drawerEl.remove();
+  // Remove active toast if still showing
+  dismissToast(entry);
+  drawerEmpty.style.display = notifHistory.size === 0 ? 'block' : 'none';
+  updateBadge();
+}
+
+// Slide-out and remove toast bubble only (stays in history/drawer)
+function dismissToast(entry) {
+  const el = entry.toastEl;
+  if (!el) return;
+  entry.toastEl = null;
+  el.classList.remove('in');
+  el.classList.add('out');
+  el.addEventListener('transitionend', () => el.remove(), { once: true });
+}
+
+function addSwipeToDismiss(el, onDismiss) {
+  let startX = null, dx = 0;
+  el.addEventListener('touchstart', e => { startX = e.touches[0].clientX; }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (startX === null) return;
+    dx = e.touches[0].clientX - startX;
+    if (dx > 0) { el.style.transform = `translateX(${dx}px)`; el.style.opacity = String(Math.max(0, 1 - dx / 100)); }
+  }, { passive: true });
+  el.addEventListener('touchend', () => {
+    if (dx > 55) onDismiss(); else { el.style.transform = ''; el.style.opacity = ''; }
+    startX = null; dx = 0;
+  });
+}
+
+function addNotif(idx, msg, battery) {
+  // Don't duplicate the same message that's already in history
+  for (const entry of notifHistory.values()) {
+    if (entry.msg === msg && entry.idx === idx) return;
+  }
+
+  const id     = ++notifIdSeq;
+  const lvl    = levelFor(battery);
+  const pLabel = `P${idx + 1}`;
+  const lLabel = levelKey(battery);
+  const ts     = Date.now();
+  const entry  = { id, idx, pLabel, lLabel, color: lvl.color, msg, ts, drawerEl: null, toastEl: null };
+  notifHistory.set(id, entry);
+  if (!personIds[idx]) personIds[idx] = new Set();
+  personIds[idx].add(id);
+
+  // ── Drawer item ──
+  drawerEmpty.style.display = 'none';
+  const dEl = document.createElement('div');
+  dEl.className = 'drawer-item';
+  dEl.innerHTML =
+    `<div class="drawer-item-header">` +
+      `<span class="drawer-item-label" style="color:${lvl.color}">${pLabel} · ${lLabel}</span>` +
+      `<span class="drawer-item-time" data-ts="${ts}">just now</span>` +
+      `<button class="drawer-item-close">✕</button>` +
+    `</div><div class="drawer-item-msg">${msg}</div>`;
+  dEl.querySelector('.drawer-item-close').addEventListener('click', () => removeById(id));
+  drawerList.appendChild(dEl);
+  entry.drawerEl = dEl;
+  drawerList.scrollTop = drawerList.scrollHeight;
+  updateBadge();
+
+  // ── Active toast bubble (bottom-right) — skip if drawer is open ──
+  if (!document.getElementById('notif-drawer').classList.contains('open')) {
+    const tEl = document.createElement('div');
+    tEl.className = 'toast';
+    tEl.innerHTML =
+      `<div class="toast-header">` +
+        `<span class="toast-label" style="color:${lvl.color}">${pLabel} · ${lLabel}</span>` +
+        `<button class="toast-close">✕</button>` +
+      `</div>${msg}`;
+    tEl.querySelector('.toast-close').addEventListener('click', () => dismissToast(entry));
+    addSwipeToDismiss(tEl, () => dismissToast(entry));
+    toastContainer.appendChild(tEl);
+    entry.toastEl = tEl;
+    requestAnimationFrame(() => requestAnimationFrame(() => tEl.classList.add('in')));
+  }
+}
+
+// Dismiss all active toasts (not history) for a person when they leave frame
+function dismissPersonNotifs(idx) {
+  const ids = personIds[idx];
+  if (!ids) return;
+  ids.forEach(id => {
+    const entry = notifHistory.get(id);
+    if (entry) dismissToast(entry);
+  });
+  delete personIds[idx];
+  delete personLastMsg[idx];
+}
+
+// Called from render loop for every detected person
+function updateToast(idx, state, battery, now) {
+  const msg = getCurrentMsg(state, battery, now);
+  if (!msg || msg === personLastMsg[idx]) return;
+  personLastMsg[idx] = msg;
+  addNotif(idx, msg, battery);
+}
+
+// ── Face label helpers ────────────────────────────────────────────────────────
+function lerpColor(a, b, t) {
+  const p = s => parseInt(s, 16);
+  const r = Math.round(p(a.slice(1,3)) + (p(b.slice(1,3)) - p(a.slice(1,3))) * t);
+  const g = Math.round(p(a.slice(3,5)) + (p(b.slice(3,5)) - p(a.slice(3,5))) * t);
+  const bl= Math.round(p(a.slice(5,7)) + (p(b.slice(5,7)) - p(a.slice(5,7))) * t);
+  return `rgb(${r},${g},${bl})`;
+}
+
+function midLm(lmArr, indices) {
+  const pts = indices.map(i => lmArr[i]);
+  return { x: pts.reduce((s,p)=>s+p.x,0)/pts.length,
+           y: pts.reduce((s,p)=>s+p.y,0)/pts.length };
+}
+
+// Draw a single face callout: dot + dashed line + pill label + mini bar
+function drawFaceCallout(ax, ay, dx, dy, label, value, color) {
+  const LINE = 52;
+  const ex = ax + dx * LINE, ey = ay + dy * LINE;
+
+  // Glowing dot at landmark
+  ctx.save();
+  ctx.shadowColor = color; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(ax, ay, 4, 0, Math.PI*2);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.restore();
+
+  // Dashed connector line
+  ctx.save();
+  ctx.strokeStyle = color + 'aa'; ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+  ctx.restore();
+
+  // Pill label
+  ctx.save();
+  ctx.font = '10px Space Mono, monospace';
+  const BARW = 26;
+  const tw = ctx.measureText(label).width;
+  const pw = tw + BARW + 22, ph = 18;
+
+  // Position pill relative to line endpoint and direction
+  let px = ex, py = ey - ph / 2;
+  if (dx < 0)       px = ex - pw;
+  else if (dx === 0) px = ex - pw / 2;
+  if (dy > 0)       py = ey;
+  else if (dy < 0)  py = ey - ph;
+
+  ctx.beginPath(); ctx.roundRect(px, py, pw, ph, ph/2);
+  ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fill();
+  ctx.strokeStyle = color + '99'; ctx.lineWidth = 1; ctx.stroke();
+
+  // Text
+  ctx.fillStyle = color; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const textX = dx >= 0 ? px + 9 : px + 9;
+  ctx.fillText(label, textX, py + ph/2);
+
+  // Mini bar
+  const bx = textX + tw + 6, by = py + ph/2 - 2;
+  ctx.beginPath(); ctx.roundRect(bx, by, BARW, 4, 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fill();
+  ctx.beginPath(); ctx.roundRect(bx, by, BARW * Math.min(value, 1), 4, 2);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.restore();
+}
+
+// Draw all face signal labels using pre-smoothed canvas positions
+function drawFaceLabels(pts, blendshapes, faceLm) {
+  const bs = {};
+  if (blendshapes && blendshapes[0]) {
+    blendshapes[0].categories.forEach(c => { bs[c.categoryName] = c.score; });
+  }
+
+  const smile      = Math.min(((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight|| 0)) / 2 * 4.0, 1);
+  const blendFrown = Math.min(((bs.mouthFrownLeft || 0) + (bs.mouthFrownRight|| 0)) / 2 * 12.0, 1);
+  const mFrown     = Math.min(Math.max(blendFrown, computeGeoFrown(faceLm)), 1);
+  const jawOpen    =   bs.jawOpen || 0;
+
+  drawFaceCallout(pts.fSmileX, pts.fSmileY,  1,  0, 'SMILE',   smile,   lerpColor('#64748b', '#6ee7b7', smile));
+  drawFaceCallout(pts.fFrownX, pts.fFrownY, -1,  0, 'FROWN',   mFrown,  lerpColor('#64748b', '#f87171', mFrown));
+  drawFaceCallout(pts.fChinX,  pts.fChinY,   0,  1, 'TALKING', jawOpen, lerpColor('#64748b', '#a78bfa', jawOpen));
+}
+
+// ── Drawing ───────────────────────────────────────────────────────────────────
+
+// POSE connections for skeleton
+const POSE_CONNECTIONS = [
+  [11,12],[11,13],[13,15],[12,14],[14,16],   // arms
+  [11,23],[12,24],[23,24],                   // torso
+  [23,25],[25,27],[24,26],[26,28],           // legs
+  [0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8], // face/head edges
+];
+
+function drawSkeleton(lm, map, alpha, faceLm) {
+  // Replace pose mouth landmarks (9=left, 10=right) with precise face landmarks
+  // if available — face landmarker 61=left corner, 291=right corner
+  const resolved = lm.map((l, i) => {
+    if (i === 9  && faceLm && faceLm[61])  return { ...faceLm[61],  visibility: 1 };
+    if (i === 10 && faceLm && faceLm[291]) return { ...faceLm[291], visibility: 1 };
+    return l;
+  });
+
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.6;
+  ctx.strokeStyle = '#a78bfa';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  POSE_CONNECTIONS.forEach(([a, b]) => {
+    if (!resolved[a] || !resolved[b]) return;
+    if ((resolved[a].visibility || 0) < 0.4 || (resolved[b].visibility || 0) < 0.4) return;
+    const pa = lmToCanvas(resolved[a], map);
+    const pb = lmToCanvas(resolved[b], map);
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.stroke();
+  });
+  // Keypoints
+  resolved.forEach(l => {
+    if ((l.visibility || 0) < 0.4) return;
+    const p = lmToCanvas(l, map);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+    ctx.fillStyle = '#a78bfa';
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+function drawFocusBrackets(x1, y1, x2, y2, color, glowColor, battery, now) {
+  const PAD  = 12;
+  const lx   = x1 - PAD, rx = x2 + PAD;
+  const ty   = y1 - PAD, by = y2 + PAD;
+  const ARM  = Math.min((rx - lx) * 0.18, 36); // corner arm length
+  const PULSE = 1 + 0.04 * Math.sin(now * 0.004); // subtle scale pulse
+
+  // Animate toward target — brackets "snap in" by scaling from center
+  const cx = (lx + rx) / 2, cy = (ty + by) / 2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(PULSE, PULSE);
+  ctx.translate(-cx, -cy);
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = 2.5;
+  ctx.lineCap     = 'round';
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur  = 12;
+
+  const corners = [
+    [lx, ty,  ARM, 0,   0,   ARM],   // top-left
+    [rx, ty, -ARM, 0,   0,   ARM],   // top-right
+    [lx, by,  ARM, 0,   0,  -ARM],   // bottom-left
+    [rx, by, -ARM, 0,   0,  -ARM],   // bottom-right
+  ];
+
+  corners.forEach(([ox, oy, hx, hy, vx, vy]) => {
+    ctx.beginPath();
+    ctx.moveTo(ox + hx, oy + hy);   // horizontal arm end
+    ctx.lineTo(ox, oy);             // corner
+    ctx.lineTo(ox + vx, oy + vy);   // vertical arm end
+    ctx.stroke();
+  });
+
+  ctx.restore();
+}
+
+function drawHalo(cx, cy, rx, color, glowColor, floatOffset) {
+  const ry = rx * 0.22;
+  // Outer glow ring
+  ctx.save();
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur = 22 + Math.abs(floatOffset) * 0.6;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.globalAlpha = 0.78;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  // Soft inner fill
+  ctx.save();
+  ctx.globalAlpha = 0.13;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'transparent');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawAura(cx, cy, rx, ry, color, glowColor, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.22;
+  // Soft glow blob
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry) * 1.1);
+  grad.addColorStop(0,   glowColor + 'cc');
+  grad.addColorStop(0.5, glowColor + '44');
+  grad.addColorStop(1,   glowColor + '00');
+  ctx.fillStyle = grad;
+  ctx.scale(1, ry / rx);
+  ctx.beginPath();
+  ctx.arc(cx, cy * (rx / ry), rx * 1.1, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // Crisp edge ring
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.35;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// y = bottom of the whole floating cluster (everything stacks upward from here)
+function drawBatteryIndicator(x, y, battery, state, personIdx) {
+  const lvl = levelFor(battery);
+  const pct = Math.round(battery * 100);
+  const BW = 130, BH = 32, TERM = 8, R = 8;
+
+  // Layout: battery sits at y, label floats above it
+  const by      = y - BH;
+  const bx      = x - BW / 2;
+  const labelCY = by - 14;  // label center 14px above battery top
+
+  // ── Status label (P1, P2… + mood) ──
+  const pillText = `P${(personIdx || 0) + 1}  ${lvl.label}`;
+  ctx.save();
+  ctx.font = '600 12px Space Mono, monospace';
+  const lw = ctx.measureText(pillText).width + 22;
+  ctx.beginPath();
+  ctx.roundRect(x - lw/2, labelCY - 10, lw, 20, 10);
+  ctx.fillStyle = 'rgba(0,0,0,0.62)';
+  ctx.fill();
+  ctx.fillStyle = lvl.color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(pillText, x, labelCY);
+  ctx.restore();
+
+  // ── Battery shell ──
+  ctx.save();
+  ctx.shadowColor = lvl.glow;
+  ctx.shadowBlur = 18;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, BW, BH, R);
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fill();
+  ctx.strokeStyle = lvl.color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Terminal nub
+  ctx.beginPath();
+  ctx.roundRect(bx + BW + 1, by + BH*0.3, TERM, BH*0.4, 3);
+  ctx.fillStyle = lvl.color;
+  ctx.fill();
+  ctx.restore();
+
+  // ── Fill ──
+  const fillW = (BW - 6) * battery;
+  if (fillW > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(bx + 3, by + 3, fillW, BH - 6, Math.max(0, R - 3));
+    const fg = ctx.createLinearGradient(bx+3, 0, bx+3+fillW, 0);
+    fg.addColorStop(0, lvl.glow);
+    fg.addColorStop(1, lvl.color);
+    ctx.fillStyle = fg;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ── Percentage text ──
+  ctx.save();
+  ctx.font = 'bold 13px Space Mono, monospace';
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.9)';
+  ctx.shadowBlur = 4;
+  ctx.fillText(`${pct}%`, bx + BW/2, by + BH/2);
+  ctx.restore();
+}
+
+// ── Persistent person matching (colour + position) ───────────────────────────
+
+// Tiny offscreen canvas just for torso colour sampling
+const colorCanvas = document.createElement('canvas');
+colorCanvas.width = 8; colorCanvas.height = 8;
+const colorCtx = colorCanvas.getContext('2d', { willReadFrequently: true });
+
+// Sample the average RGB of the upper-torso region directly from the video frame
+function sampleTorsoColor(poseLm) {
+  const need = [11, 12, 23, 24];
+  if (!need.every(i => (poseLm[i]?.visibility || 0) > 0.4)) return null;
+  const vw = cam.videoWidth, vh = cam.videoHeight;
+  if (!vw || !vh) return null;
+
+  const lSh = poseLm[11], rSh = poseLm[12], lHip = poseLm[23], rHip = poseLm[24];
+  // Chest centre: 25% of the way between shoulders and hips
+  const cx  = (lSh.x + rSh.x) / 2;
+  const cy  = (lSh.y + rSh.y) / 2 + ((lHip.y + rHip.y) / 2 - (lSh.y + rSh.y) / 2) * 0.25;
+  const sw  = Math.max(Math.abs(rSh.x - lSh.x) * 0.40, 0.05); // normalised half-width
+  const sh  = sw;
+
+  const sx = Math.max(0, (cx - sw / 2) * vw);
+  const sy = Math.max(0, (cy - sh / 2) * vh);
+  const sw2 = Math.min(sw * vw, vw - sx);
+  const sh2 = Math.min(sh * vh, vh - sy);
+  if (sw2 < 2 || sh2 < 2) return null;
+
+  try {
+    colorCtx.drawImage(cam, sx, sy, sw2, sh2, 0, 0, 8, 8);
+    const d = colorCtx.getImageData(0, 0, 8, 8).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i+1]; b += d[i+2]; }
+    const n = d.length / 4;
+    return [r / n, g / n, b / n];
+  } catch (e) { return null; }
+}
+
+function colorDist(a, b) {
+  if (!a || !b) return 999;
+  const dr = a[0]-b[0], dg = a[1]-b[1], db = a[2]-b[2];
+  return Math.sqrt(dr*dr + dg*dg + db*db); // max ~441
+}
+
+function computePoseCentroid(poseLm, map) {
+  const visible = poseLm.filter(l => (l.visibility || 0) > 0.4);
+  if (visible.length < 4) return null;
+  const pts = visible.map(l => lmToCanvas(l, map));
+  return {
+    x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
+    y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
+  };
+}
+
+function matchPosesToPersons(poses, map, now) {
+  const centroids = poses.map(lm => computePoseCentroid(lm, map));
+  const colors    = poses.map(lm => sampleTorsoColor(lm));
+
+  const COLOR_THRESH = 110; // max RGB distance to call it the same shirt
+  const POS_THRESH   = 500; // px fallback when colour unavailable
+
+  const poseToTIdx = new Array(poses.length).fill(-1);
+  const takenT     = new Set();
+
+  // ── Pass 1: colour match (primary) ──────────────────────────────────────────
+  // Only runs when both the detected pose AND the stored person have a colour sample.
+  // Sorted by colour distance so the closest match wins.
+  const colCands = [];
+  centroids.forEach((c, pIdx) => {
+    if (!c || !colors[pIdx]) return;
+    trackedPersons.forEach((person, tIdx) => {
+      if (!person.shirtColor) return;
+      const cd = colorDist(colors[pIdx], person.shirtColor);
+      if (cd < COLOR_THRESH) colCands.push([cd, pIdx, tIdx]);
+    });
+  });
+  colCands.sort((a, b) => a[0] - b[0]);
+  for (const [, pIdx, tIdx] of colCands) {
+    if (poseToTIdx[pIdx] >= 0 || takenT.has(tIdx)) continue;
+    poseToTIdx[pIdx] = tIdx;
+    takenT.add(tIdx);
+  }
+
+  // ── Pass 2: position fallback for anything still unmatched ──────────────────
+  // Catches newly entering people who haven't been colour-sampled yet,
+  // and handles cases where colour sampling temporarily fails.
+  const posCands = [];
+  centroids.forEach((c, pIdx) => {
+    if (!c || poseToTIdx[pIdx] >= 0) return;
+    trackedPersons.forEach((person, tIdx) => {
+      if (takenT.has(tIdx)) return;
+      const dx = c.x - person.centroid.x;
+      const dy = c.y - person.centroid.y;
+      const d  = Math.sqrt(dx * dx + dy * dy);
+      if (d < POS_THRESH) posCands.push([d, pIdx, tIdx]);
+    });
+  });
+  posCands.sort((a, b) => a[0] - b[0]);
+  for (const [, pIdx, tIdx] of posCands) {
+    if (poseToTIdx[pIdx] >= 0 || takenT.has(tIdx)) continue;
+    poseToTIdx[pIdx] = tIdx;
+    takenT.add(tIdx);
+  }
+
+  // ── Pass 3: genuinely new shirt → new persistent ID ─────────────────────────
+  // The count only ever goes up; IDs are never recycled or reassigned.
+  centroids.forEach((c, pIdx) => {
+    if (!c || poseToTIdx[pIdx] >= 0) return;
+    trackedPersons.push({
+      id: nextPersonId++,
+      centroid: c,
+      shirtColor: colors[pIdx],
+      state: {
+        battery: 0.65, posture: 0.55, face: 0.55, movement: 0.55,
+        jawActivity: 0, angryScore: 0,
+        isTalking: false, isAngry: false,
+        prev: null, msgTimer: 0, currentMsg: null,
+      },
+      lastSeen: now,
+    });
+    poseToTIdx[pIdx] = trackedPersons.length - 1;
+  });
+
+  // ── Update centroid + colour EMA for every matched person ───────────────────
+  centroids.forEach((c, pIdx) => {
+    const tIdx = poseToTIdx[pIdx];
+    if (tIdx < 0 || !c) return;
+    const p  = trackedPersons[tIdx];
+    p.centroid = c;
+    p.lastSeen = now;
+    const nc = colors[pIdx];
+    if (nc && p.shirtColor) {
+      // Slow drift to handle lighting shifts without losing the signature
+      p.shirtColor = [
+        p.shirtColor[0] * 0.92 + nc[0] * 0.08,
+        p.shirtColor[1] * 0.92 + nc[1] * 0.08,
+        p.shirtColor[2] * 0.92 + nc[2] * 0.08,
+      ];
+    } else if (nc) {
+      p.shirtColor = nc;
+    }
+  });
+
+  return poseToTIdx;
+}
+
+// ── Detection loop ────────────────────────────────────────────────────────────
+let lastVideoTime = -1;
+let detectedCount = 0;
+
+// ── Lighting compensation ─────────────────────────────────────────────────────
+// Samples average brightness and applies adaptive brightness+contrast boost
+// so MediaPipe gets a well-exposed frame regardless of ambient light conditions.
+function getLitFrame() {
+  const vw = cam.videoWidth, vh = cam.videoHeight;
+  if (!vw || !vh) return cam;
+
+  lightCanvas.width  = vw;
+  lightCanvas.height = vh;
+
+  // Draw raw frame
+  lightCtx.drawImage(cam, 0, 0, vw, vh);
+
+  // Sample brightness from a small centre region (faster than full frame)
+  const sw = Math.floor(vw * 0.25), sh = Math.floor(vh * 0.25);
+  const sx = Math.floor(vw * 0.375), sy = Math.floor(vh * 0.375);
+  const sample = lightCtx.getImageData(sx, sy, sw, sh).data;
+  let sum = 0;
+  for (let i = 0; i < sample.length; i += 4) {
+    sum += (sample[i] * 0.299 + sample[i+1] * 0.587 + sample[i+2] * 0.114);
+  }
+  const avgBrightness = sum / (sample.length / 4);
+
+  // Only compensate if noticeably dark (<100) or bright (>180)
+  if (avgBrightness >= 100 && avgBrightness <= 180) return lightCanvas;
+
+  let brightnessF = 1, contrastF = 1;
+  if (avgBrightness < 100) {
+    // Dark: boost brightness and contrast
+    brightnessF = Math.min(2.0, 130 / Math.max(avgBrightness, 10));
+    contrastF   = 1.2;
+  } else {
+    // Overexposed: pull back
+    brightnessF = Math.max(0.6, 150 / avgBrightness);
+    contrastF   = 0.9;
+  }
+
+  lightCtx.save();
+  lightCtx.filter = `brightness(${brightnessF.toFixed(2)}) contrast(${contrastF.toFixed(2)})`;
+  lightCtx.drawImage(cam, 0, 0, vw, vh);
+  lightCtx.restore();
+
+  return lightCanvas;
+}
+
+function detect() {
+  requestAnimationFrame(detect);
+
+  if (!poseLandmarker || cam.readyState < 2) return;
+  if (cam.currentTime === lastVideoTime) return;
+  lastVideoTime = cam.currentTime;
+
+  const now = performance.now();
+  const map  = getVideoMapping();
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Apply lighting compensation before detection
+  const detectionSource = getLitFrame();
+
+  // Run pose
+  const poseResult = poseLandmarker.detectForVideo(detectionSource, now);
+  const poses = poseResult.landmarks || [];
+
+  // Run face (if loaded)
+  let faceResult = null;
+  if (faceLandmarker) {
+    faceResult = faceLandmarker.detectForVideo(detectionSource, now);
+  }
+  const faceBlendshapes  = faceResult?.faceBlendshapes  || [];
+  const faceLandmarksList = faceResult?.faceLandmarks   || [];
+
+  detectedCount = poses.length;
+  updateStatus(detectedCount);
+
+  // Match poses to persistent tracked persons
+  const poseToTIdx = matchPosesToPersons(poses, map, now);
+
+  // Dismiss toasts for persons no longer in frame
+  const activePid0s = new Set(
+    poseToTIdx.filter(x => x >= 0).map(tIdx => trackedPersons[tIdx].id - 1)
+  );
+  Object.keys(personIds).forEach(k => {
+    const pid0 = parseInt(k);
+    if (!activePid0s.has(pid0)) dismissPersonNotifs(pid0);
+  });
+
+  poses.forEach((poseLm, poseIdx) => {
+    const tIdx = poseToTIdx[poseIdx];
+    if (tIdx < 0) return;
+    const person = trackedPersons[tIdx];
+    const pid0   = person.id - 1; // 0-based: person 1 → pid0 0
+    const state  = person.state;
+    const blends  = faceBlendshapes[poseIdx] ? [faceBlendshapes[poseIdx]] : null;
+    const faceLm0 = faceLandmarksList[poseIdx] || null;
+    updateState(state, poseLm, blends, faceLm0);
+
+    // ── Smooth skeleton landmarks via per-joint EMA ──────────────────────────
+    const LM_ALPHA = 0.18;
+    if (!state._smoothLm) state._smoothLm = poseLm.map(l => ({ ...l }));
+    poseLm.forEach((l, i) => {
+      const s = state._smoothLm[i];
+      s.x = s.x * (1 - LM_ALPHA) + l.x * LM_ALPHA;
+      s.y = s.y * (1 - LM_ALPHA) + l.y * LM_ALPHA;
+      s.z = s.z * (1 - LM_ALPHA) + l.z * LM_ALPHA;
+      s.visibility = l.visibility;
+    });
+
+    const battery = state.battery;
+    const lvl     = levelFor(battery);
+
+    // --- Compute bounding region from visible landmarks ---
+    const visible = poseLm.filter(l => (l.visibility || 0) > 0.4);
+    if (visible.length < 4) return;
+
+    const rawPts = visible.map(l => lmToCanvas(l, map));
+    const xs = rawPts.map(p => p.x), ys = rawPts.map(p => p.y);
+    const rawMinX = Math.min(...xs), rawMaxX = Math.max(...xs);
+    const rawMinY = Math.min(...ys), rawMaxY = Math.max(...ys);
+
+    // ── Smooth all drawing positions via per-state EMA ──────────────────────
+    if (!state.pos) state.pos = {};
+    const sp = state.pos;
+    const sm = (k, v) => (sp[k] = sp[k] === undefined ? v : sp[k] * (1 - POS_ALPHA) + v * POS_ALPHA);
+
+    // Bounding box
+    sm('minX', rawMinX); sm('minY', rawMinY);
+    sm('maxX', rawMaxX); sm('maxY', rawMaxY);
+
+    // Head anchor points
+    const rawNose = lmToCanvas(poseLm[0], map);
+    const rawEarL = lmToCanvas(poseLm[7], map);
+    const rawEarR = lmToCanvas(poseLm[8], map);
+    sm('noseX', rawNose.x); sm('noseY', rawNose.y);
+    sm('headW', Math.max(Math.abs(rawEarR.x - rawEarL.x), 60));
+
+    // Face label anchors (only if face model has data)
+    const faceLm = faceLandmarksList[poseIdx];
+    if (faceLm && faceLm.length >= 400) {
+      const rSmile = lmToCanvas(faceLm[291], map);
+      const rFrown = lmToCanvas(faceLm[61],  map);
+      const rChin  = lmToCanvas(faceLm[152], map);
+      sm('fSmileX', rSmile.x); sm('fSmileY', rSmile.y);
+      sm('fFrownX', rFrown.x); sm('fFrownY', rFrown.y);
+      sm('fChinX',  rChin.x);  sm('fChinY',  rChin.y);
+    }
+
+    // ── Draw using smoothed positions ────────────────────────────────────────
+    const cx = (sp.minX + sp.maxX) / 2;
+    const cy = (sp.minY + sp.maxY) / 2;
+    const rx = (sp.maxX - sp.minX) / 2 * 1.25;
+    const ry = (sp.maxY - sp.minY) / 2 * 1.15;
+
+    drawFocusBrackets(sp.minX, sp.minY, sp.maxX, sp.maxY, lvl.color, lvl.glow, battery, now);
+    drawAura(cx, cy, rx, ry, lvl.color, lvl.glow, battery);
+
+    if (showSkeleton) drawSkeleton(state._smoothLm || poseLm, map, 0.7, faceLm0);
+
+    // Floating battery above head
+    const floatOff      = Math.sin(now * 0.0016 + person.id * 1.4) * 9;
+    const headTopY      = sp.noseY - sp.headW * 0.95;
+    const clusterBottom = headTopY - 18 - floatOff;
+
+    drawBatteryIndicator(sp.noseX, clusterBottom, battery, state, pid0);
+    updateToast(pid0, state, battery, now);
+
+    // Face labels use smoothed anchor points
+    if (faceLm && faceLm.length >= 400 && sp.fSmileX !== undefined) {
+      drawFaceLabels(sp, faceBlendshapes[poseIdx] ? [faceBlendshapes[poseIdx]] : null, faceLandmarksList[poseIdx] || null);
+    }
+  });
+
+  // "No person" hint
+  if (detectedCount === 0) {
+    ctx.save();
+    ctx.font = '14px Space Mono, monospace';
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('POINT CAMERA AT A PERSON', W/2, H/2);
+    ctx.restore();
+  }
+}
+
+function updateStatus(n) {
+  if (!poseLandmarker) {
+    statusEl.textContent = 'Loading models…';
+    return;
+  }
+  if (!faceLandmarker) {
+    statusEl.textContent = n > 0
+      ? `${n} person detected · Loading face model…`
+      : 'Scanning… face model loading';
+    return;
+  }
+  statusEl.textContent = n > 0
+    ? `${n} person${n > 1 ? 's' : ''} detected`
+    : 'Scanning for people…';
+}
+
+// ── Model loading ─────────────────────────────────────────────────────────────
+async function loadModels() {
+  setLoadProgress(5);
+  const vision = await FilesetResolver.forVisionTasks(
+    '/models/wasm'
+  );
+  setLoadProgress(25);
+
+  // Load pose first (more critical)
+  poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: '/models/pose_landmarker_lite.task',
+      delegate: 'GPU',
+    },
+    runningMode: 'VIDEO',
+    numPoses: 3,
+    minPoseDetectionConfidence: 0.72,
+    minPosePresenceConfidence: 0.72,
+    minTrackingConfidence: 0.72,
+  });
+  setLoadProgress(65);
+  updateStatus(0);
+
+  // Load face async (enhancement)
+  FaceLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: '/models/face_landmarker.task',
+      delegate: 'GPU',
+    },
+    runningMode: 'VIDEO',
+    numFaces: 3,
+    outputFaceBlendshapes: true,
+    minFaceDetectionConfidence: 0.72,
+    minFacePresenceConfidence: 0.72,
+    minTrackingConfidence: 0.72,
+  }).then(fl => {
+    faceLandmarker = fl;
+    setLoadProgress(100);
+    setTimeout(() => { loadBar.style.opacity = '0'; }, 800);
+  }).catch(() => {
+    setLoadProgress(100); // Face is optional
+  });
+
+  detect(); // Start loop
+}
+
+function setLoadProgress(pct) {
+  loadBar.style.width = pct + '%';
+}
+
+// ── UI ────────────────────────────────────────────────────────────────────────
+skelBtn.addEventListener('click', () => {
+  showSkeleton = !showSkeleton;
+  skelBtn.textContent = showSkeleton ? 'Skeleton on' : 'Skeleton off';
+  skelBtn.classList.toggle('on', showSkeleton);
+});
+
+// Legend accordion (mobile only — button is hidden via CSS on desktop)
+document.getElementById('legend-toggle').addEventListener('click', () => {
+  const legend = document.getElementById('legend');
+  const isCollapsed = legend.classList.toggle('collapsed');
+  document.getElementById('legend-toggle-text').textContent = isCollapsed ? 'Show all' : 'Collapse';
+});
+
+document.getElementById('start-btn').addEventListener('click', async () => {
+  // iOS orientation permission
+  if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().catch(() => {});
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, focusMode: 'fixed' },
+      audio: false,
+    });
+    // Lock focus if supported (reduces landmark jitter from autofocus hunting)
+    try {
+      const track = stream.getVideoTracks()[0];
+      if (track && track.applyConstraints) {
+        await track.applyConstraints({ advanced: [{ focusMode: 'manual' }] });
+      }
+    } catch (_) {}
+    cam.srcObject = stream;
+    await cam.play();
+    landing.style.display = 'none';
+    hud.classList.add('active');
+    loadModels();
+  } catch (err) {
+    errEl.textContent = 'Camera error: ' + err.message;
+  }
+});
+
+if (new URLSearchParams(location.search).get('autostart') === '1')
+  document.getElementById('start-btn').click();
+</script>
+
+<script>
+// ── Battery canvas animation (landing screen) ────────────────────────────────
+(function () {
+  const canvas = document.getElementById('battery-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let t = 0;
+
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function draw() {
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(4,12,16,1)';
+    ctx.fillRect(0, 0, W, H);
+
+    t += 0.008;
+
+    const cx = W / 2, cy = H / 2;
+    const bw = W * 0.72, bh = H * 0.30;
+    const bx = cx - bw / 2, by = cy - bh / 2;
+    const tipW = bw * 0.05, tipH = bh * 0.42;
+    const r = 4;
+
+    // 0→1 with a pause at full, then reset
+    const cycle = t % 1.6;
+    const fill  = cycle < 1.2 ? cycle / 1.2 : 1;
+
+    // Colour: dark blue → teal as charging
+    const fr = 4  + (30  - 4)  * fill;
+    const fg = 40 + (207 - 40) * fill;
+    const fb = 80 + (207 - 80) * fill;
+
+    // Fill bar
+    const fillW = (bw - 4) * fill;
+    ctx.fillStyle = `rgba(${fr|0},${fg|0},${fb|0},1)`;
+    rr(bx + 2, by + 2, fillW, bh - 4, r - 1);
+    ctx.fill();
+
+    // Scanlines
+    ctx.strokeStyle = 'rgba(4,12,16,0.25)';
+    ctx.lineWidth = 1;
+    for (let x = bx + 4; x < bx + 2 + fillW; x += 5) {
+      ctx.beginPath();
+      ctx.moveTo(x, by + 2);
+      ctx.lineTo(x, by + bh - 2);
+      ctx.stroke();
+    }
+
+    // Outline
+    ctx.strokeStyle = 'rgba(0,212,184,1)';
+    ctx.lineWidth = 2;
+    rr(bx, by, bw, bh, r);
+    ctx.stroke();
+
+    // Terminal nub
+    ctx.fillStyle = 'rgba(0,212,184,1)';
+    rr(bx + bw, cy - tipH / 2, tipW, tipH, 2);
+    ctx.fill();
+
+    // Percentage
+    const pct = Math.round(fill * 100);
+    ctx.fillStyle = 'rgba(0,212,184,1)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${H * 0.13}px 'Space Mono', monospace`;
+    ctx.fillText(pct + '%', cx, cy + bh * 0.92);
+
+    // State label
+    const states = ['NEEDS SPACE', 'FADING', 'PRESENT', 'ENGAGED', 'ENERGIZED'];
+    const si = Math.min(4, Math.floor(fill * 5));
+    ctx.font = `${H * 0.09}px 'Space Mono', monospace`;
+    ctx.fillStyle = 'rgba(0,212,184,0.80)';
+    ctx.fillText(states[si], cx, cy - bh * 0.92);
+
+    requestAnimationFrame(draw);
+  }
+
+  draw();
+})();
+</script>
+</body>
+</html>
