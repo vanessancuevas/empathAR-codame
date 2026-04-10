@@ -1,20 +1,41 @@
 # Project Notes
 
-## CODAME Showcase Listing — Action Required
+## CODAME Listing — https://www.codame.com/p/empathar
 
-**Status: MISSING**
+**Status: LIVE**
 
-Checked https://www.codame.com/s/showcase on 2026-04-10.
-No listing for EmpathAR or Vanessa Cuevas was found.
+### Current Title
+EmpathAR
 
-Current showcase entries:
-- ARTEX — A Living Medium for Evolving Art
-- CODAME Print Club
-- MindSpace
+### Current Description
+"Ever wanted to read the room? EmpathAR uses your camera to detect posture, expression, and movement in real time, translating them into a live Social Battery overlay for everyone in frame."
 
-**What needs to happen:**
-- Contact CODAME to request an EmpathAR listing be added to the showcase
-- Provide them with: project title, description, URL (https://empathar.com), and any media assets
+### Category
+Interactive installation
+
+### Team
+- Vanessa Cuevas — Product Designer
+- Yogiti S.
+- Kriti Shukla
+
+### Technologies Listed
+- MediaPipe (pose and face landmarking), JavaScript, WebGL, WebAssembly
+- Vercel (deployment)
+- Device camera (no additional hardware)
+- AI Tools: ChatGPT, Claude Code
+
+### Live Demo
+empath-ar.vercel.app
+
+### Tags
+AR, AI, computer vision, social intelligence, on-device ML, emotional awareness
+
+---
+
+## Things to Review / Potentially Update
+- Live demo URL is `empath-ar.vercel.app` — confirm this is the right link vs `empathar.com`
+- No showcase listing at https://www.codame.com/s/showcase — may need to request one separately
+- Update if team, description, or scope changes for Milan Design Week
 
 ---
 
