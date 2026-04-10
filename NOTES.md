@@ -27,7 +27,7 @@
 
 | Severity | Issue | Likely Origin | Type |
 |---|---|---|---|
-| HIGH | No `<meta name="viewport">` tag in HTML — mobile browsers render at desktop scale, breaking mobile layout | `index.html` `<head>` | Bug / missing tag |
+| ~~HIGH~~ | ~~No `<meta name="viewport">` tag~~ — **RESOLVED: already present in index.html line 5** | — | — |
 | LOW | Debug `console.log()` statements left in production (clap detection) | JS source | Cleanup |
 | INFO | Runtime model fetches from Google Storage — could fail on restricted networks (e.g., conference venue wifi) | MediaPipe setup | Deployment risk |
 | INFO | Live demo URL on CODAME listing is `empath-ar.vercel.app` — should be updated to `empathar.com` | CODAME listing | Manual update needed |
