@@ -820,8 +820,12 @@ function levelFor(pct) {
 
 // ── Resize ────────────────────────────────────────────────────────────────────
 function resize() {
+  const dpr = window.devicePixelRatio || 1;
   W = window.innerWidth; H = window.innerHeight;
-  canvas.width = W; canvas.height = H;
+  canvas.width  = W * dpr;
+  canvas.height = H * dpr;
+  // setTransform instead of scale() so repeated resize() calls don't stack multipliers
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -2120,6 +2124,15 @@ if (new URLSearchParams(location.search).get('autostart') === '1')
   const ctx = canvas.getContext('2d');
   let t = 0;
 
+  // Scale physical canvas pixels by DPR; keep CSS size at 160×120
+  const dpr   = window.devicePixelRatio || 1;
+  const cssW  = 160, cssH = 120;
+  canvas.width  = cssW * dpr;
+  canvas.height = cssH * dpr;
+  canvas.style.width  = cssW + 'px';
+  canvas.style.height = cssH + 'px';
+  ctx.scale(dpr, dpr);
+
   function rr(x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -2135,7 +2148,7 @@ if (new URLSearchParams(location.search).get('autostart') === '1')
   }
 
   function draw() {
-    const W = canvas.width, H = canvas.height;
+    const W = cssW, H = cssH;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(4,12,16,1)';
     ctx.fillRect(0, 0, W, H);
