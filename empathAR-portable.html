@@ -2090,13 +2090,28 @@ document.getElementById('legend-toggle').addEventListener('click', () => {
   document.getElementById('legend-toggle-text').textContent = isCollapsed ? 'Show all' : 'Collapse';
 });
 
-document.getElementById('start-btn').addEventListener('click', async () => {
-  // iOS orientation permission
-  if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
-    DeviceOrientationEvent.requestPermission().catch(() => {});
-  }
-
-  try {
+// ── Camera initialization ─────────────────────────────────────────────────────
+// Supports two integration models:
+//
+// Model A — empathAR owns the camera (default, standalone use):
+//   initCamera()
+//   Calls getUserMedia internally with the preferred constraints (rear camera,
+//   HD resolution, fixed focus). This is the current behaviour and requires no
+//   changes for normal deployment.
+//
+// Model B — external platform (e.g. ARTEX) owns the camera and passes a stream:
+//   initCamera(externalStream)
+//   Skips getUserMedia entirely and attaches the provided MediaStream directly.
+//   Use this after Monday's call with Bruno if ARTEX manages camera access.
+//   The stream must already be active; empathAR will not request permissions.
+//
+// Both models return a Promise that resolves once video metadata is ready.
+async function initCamera(existingStream = null) {
+  if (existingStream) {
+    // Model B: platform-owned stream — attach directly, no permission request
+    cam.srcObject = existingStream;
+  } else {
+    // Model A: empathAR requests the camera itself
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, focusMode: 'fixed' },
       audio: false,
@@ -2109,6 +2124,18 @@ document.getElementById('start-btn').addEventListener('click', async () => {
       }
     } catch (_) {}
     cam.srcObject = stream;
+  }
+  return new Promise(resolve => { cam.onloadedmetadata = resolve; });
+}
+
+document.getElementById('start-btn').addEventListener('click', async () => {
+  // iOS orientation permission
+  if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().catch(() => {});
+  }
+
+  try {
+    await initCamera(); // Model A — empathAR owns the camera
     await cam.play();
     landing.style.display = 'none';
     hud.classList.add('active');
