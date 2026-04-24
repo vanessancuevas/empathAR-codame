@@ -810,7 +810,7 @@
 
 <script type="module">
 import { PoseLandmarker, FaceLandmarker, FilesetResolver }
-  from '/vendor/vision_bundle.mjs';
+  from 'https://empathar.com/vendor/vision_bundle.mjs';
 
 // ── Elements ─────────────────────────────────────────────────────────────────
 const cam       = document.getElementById('cam');
@@ -828,7 +828,8 @@ const errEl     = document.getElementById('error-msg');
 const skelBtn   = document.getElementById('toggle-skeleton');
 
 // ── Config ────────────────────────────────────────────────────────────────────
-let W = window.innerWidth, H = window.innerHeight;
+let W = (window.artex ? window.artex.width : window.innerWidth);
+let H = (window.artex ? window.artex.height : window.innerHeight);
 let showSkeleton = false;
 let poseLandmarker = null, faceLandmarker = null;
 let modelsReady = 0;
@@ -864,7 +865,8 @@ function levelFor(pct) {
 // ── Resize (DRAWING helper — declared here for proximity to the detect loop) ──
 function resize() {
   const dpr = window.devicePixelRatio || 1;
-  W = window.innerWidth; H = window.innerHeight;
+  W = window.artex ? window.artex.width : window.innerWidth;
+  H = window.artex ? window.artex.height : window.innerHeight;
   canvas.width  = W * dpr;
   canvas.height = H * dpr;
   // setTransform instead of scale() so repeated resize() calls don't stack multipliers
@@ -2064,14 +2066,14 @@ function detect() {
 async function loadModels() {
   setLoadProgress(5);
   const vision = await FilesetResolver.forVisionTasks(
-    '/models/wasm'
+    'https://empathar.com/models/wasm'
   );
   setLoadProgress(25);
 
   // Load pose first (more critical)
   poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
     baseOptions: {
-      modelAssetPath: '/models/pose_landmarker_lite.task',
+      modelAssetPath: 'https://empathar.com/models/pose_landmarker_lite.task',
       delegate: 'GPU',
     },
     runningMode: 'VIDEO',
@@ -2086,7 +2088,7 @@ async function loadModels() {
   // Load face async (enhancement)
   FaceLandmarker.createFromOptions(vision, {
     baseOptions: {
-      modelAssetPath: '/models/face_landmarker.task',
+      modelAssetPath: 'https://empathar.com/models/face_landmarker.task',
       delegate: 'GPU',
     },
     runningMode: 'VIDEO',
